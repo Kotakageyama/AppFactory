@@ -7,9 +7,9 @@ FROM node:24-alpine
 WORKDIR /front
 ENV NODE_ENV=production
 ENV PORT=8080
-COPY --from=build /front/node_modules ./node_modules
-COPY --from=build /front/dist ./dist
-COPY server.mjs ./
+COPY --from=build --chown=node:node /front/node_modules ./node_modules
+COPY --from=build --chown=node:node /front/dist ./dist
+COPY --from=build --chown=node:node /front/server.mjs ./
 EXPOSE 8080
 USER node
 CMD ["node", "server.mjs"]
