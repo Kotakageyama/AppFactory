@@ -1,4 +1,7 @@
 SHELL := /usr/bin/env bash
 
-doctor deploy status logs destroy:
+deploy: deploy-backend
+	@bash infra/scripts/cloud-run.sh deploy-front
+
+doctor deploy-backend deploy-front status logs destroy:
 	@bash infra/scripts/cloud-run.sh $@

@@ -1,0 +1,16 @@
+{
+  "name": "app-schema",
+  "private": true,
+  "engines": {
+    "node": "^24.11.0"
+  },
+  "scripts": {
+    "openapi:generate": "tsp compile ."
+  },
+  "dependencies": {
+    "@typespec/compiler": "^1.19.0",
+    "@typespec/http": "^1.19.0",
+    "@typespec/openapi": "^1.19.0",
+    "@typespec/openapi3": "^1.19.0"
+  }
+}

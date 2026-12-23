@@ -10,7 +10,7 @@ neon_cli=${NEON:-neon}
 [[ "$project" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || fail 'GCP_PROJECT must be your existing GCP project ID.'
 [[ "$region" =~ ^[a-z]+-[a-z]+[0-9]+$ ]] || fail 'Invalid GCP_REGION.'
 [[ "$repository" =~ ^[a-z][a-z0-9_-]{0,62}$ ]] || fail 'Invalid ARTIFACT_REPOSITORY.'
-for tool in gcloud "$neon_cli" git make jq python3 flock; do
+for tool in gcloud "$neon_cli" git make jq python3 flock tar; do
   command -v "$tool" >/dev/null || fail "Missing tool: $tool"
 done
 services=(artifactregistry.googleapis.com secretmanager.googleapis.com run.googleapis.com cloudbuild.googleapis.com iam.googleapis.com)
@@ -57,6 +57,7 @@ dir=${DIR:-../$app}
 prefix=${app^^}; prefix=${prefix//-/_}
 secret=${prefix}_DATABASE_URL
 sa="$app-run@$project.iam.gserviceaccount.com"
+front_sa="$app-web@$project.iam.gserviceaccount.com"
 neon_org=${NEON_ORG_ID:-}
 for shared in OPENAI_API_KEY GOOGLE_MAPS_API_KEY; do
   gcloud secrets describe "$shared" --project="$project" >/dev/null || fail "Required shared secret missing: $shared"
@@ -78,13 +79,20 @@ else
   if printf '%s' "$projects_json" | jq -e --arg name "$app" '.[] | select(.name == $name)' >/dev/null; then fail 'A same-name Neon project already exists.'; fi
   if gcloud secrets describe "$secret" --project="$project" >/dev/null 2>&1; then fail "App secret already exists: $secret"; fi
   if gcloud iam service-accounts describe "$sa" --project="$project" >/dev/null 2>&1; then fail "Runtime service account already exists: $sa"; fi
+  if gcloud iam service-accounts describe "$front_sa" --project="$project" >/dev/null 2>&1; then fail "Runtime service account already exists: $front_sa"; fi
   parent=$(dirname "$dir"); mkdir -p "$parent"
   staging=$(mktemp -d "$parent/.$app.tmp.XXXXXX")
   trap 'rm -rf -- "$staging"' EXIT
-  cp -R template/. "$staging"
+  tar -C template --exclude=node_modules --exclude=./front/dist --exclude=.env --exclude='.env.*' -cf - . |
+    tar -C "$staging" -xf -
+  cp template/.env.example "$staging/.env.example"
+  mkdir -p "$staging/.agents"
+  cp -R .agents/skills "$staging/.agents/"
   sed -e "s|__APP_NAME__|$app|g" -e "s|__GCP_PROJECT__|$project|g" -e "s|__GCP_REGION__|$region|g" -e "s|__ARTIFACT_REPOSITORY__|$repository|g" -e "s|__DATABASE_SECRET__|$secret|g" "$staging/config/app.yaml.template" > "$staging/config/app.yaml"
   rm -- "$staging/config/app.yaml.template"
-  sed -i -e "s|__APP_NAME__|$app|g" "$staging/README.md"
+  sed -i -e "s|__APP_NAME__|$app|g" "$staging/README.md" "$staging/front/index.html"
+  find "$staging/app" -type f \( -name '*.go' -o -name go.mod \) \
+    -exec sed -i -e "s|app\.local/scaffold|app.local/$app|g" {} +
   python3 "$staging/infra/scripts/config.py" "$staging/config/app.yaml" >/dev/null
   jq -n --arg app "$app" --arg project "$project" --arg region "$region" --arg repository "$repository" --arg org "$neon_org" '{version:1, app:$app, project:$project, region:$region, repository:$repository, org:$org, requested:false, neon_project:"", database_written:false}' > "$staging/.factory-state.json"
   # -T prevents nesting the scaffold if another process creates the destination.
@@ -100,7 +108,7 @@ neon_project=$(jq -r '.neon_project' "$state")
 report_failure() {
   result=$?
   if (( result != 0 )); then
-    printf '\nGeneration incomplete at: %s\nRepository/state: %s\nNeon organization: %s\nNeon project: %s\nDatabase secret: %s\nRuntime account: %s\nResume with the same make create arguments. Existing cloud resources were preserved.\n' "$stage" "$dir" "$neon_org" "${neon_project:-not yet identified}" "$secret" "$sa" >&2
+    printf '\nGeneration incomplete at: %s\nRepository/state: %s\nNeon organization: %s\nNeon project: %s\nDatabase secret: %s\nRuntime accounts: %s, %s\nResume with the same make create arguments. Existing cloud resources were preserved.\n' "$stage" "$dir" "$neon_org" "${neon_project:-not yet identified}" "$secret" "$sa" "$front_sa" >&2
   fi
 }
 trap report_failure EXIT
@@ -137,8 +145,12 @@ if [[ $(jq -r '.database_written' "$state") == false ]]; then
   unset connection_output db_url
   save_state '.database_written = true'
 fi
-stage='runtime account and secret access'
+stage='runtime accounts and secret access'
 if ! gcloud iam service-accounts describe "$sa" --project="$project" >/dev/null 2>&1; then gcloud iam service-accounts create "$app-run" --display-name="Cloud Run runtime for $app" --project="$project"; fi
+# Earlier interrupted generations contain the single-service scaffold.
+if [[ -f "$dir/front/Dockerfile" ]] && ! gcloud iam service-accounts describe "$front_sa" --project="$project" >/dev/null 2>&1; then
+  gcloud iam service-accounts create "$app-web" --display-name="Cloud Run frontend for $app" --project="$project"
+fi
 for entry in "$secret" OPENAI_API_KEY GOOGLE_MAPS_API_KEY; do
   gcloud secrets add-iam-policy-binding "$entry" --member="serviceAccount:$sa" --role=roles/secretmanager.secretAccessor --project="$project" >/dev/null
 done
