@@ -28,7 +28,7 @@ func run() error {
 	}
 	server := &http.Server{
 		Addr:              net.JoinHostPort("", port),
-		Handler:           httpadapter.NewHandler(os.Getenv("STATIC_DIR")),
+		Handler:           httpadapter.NewHandler(),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

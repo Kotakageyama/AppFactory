@@ -5,7 +5,7 @@ include infra/make/deploy.mk
 
 OAPI_CODEGEN_VERSION := v2.9.0
 
-.PHONY: help deps schema-gen test run-backend run-front build doctor deploy status logs destroy
+.PHONY: help deps schema-gen test run-backend run-front build doctor deploy deploy-backend deploy-front status logs destroy
 
 help:
 	@printf '%s\n' 'Independent Cloud Run application repository' '' \
@@ -17,10 +17,12 @@ help:
 	  '  make run-front   Start Vite with a proxy to the local API' \
 	  '  make build       Build the frontend and compile the Go server' \
 	  '  make doctor   Check local prerequisites and this app configuration' \
-	  '  make deploy   Build, publish, and deploy this repository' \
-	  '  make status   Show this app Cloud Run service' \
-	  '  make logs     Read recent Cloud Run logs' \
-	  '  make destroy  Delete this Cloud Run service (keeps Neon project and secrets)'
+	  '  make deploy         Build and deploy backend, then frontend' \
+	  '  make deploy-backend Build and deploy the Go API' \
+	  '  make deploy-front   Build and deploy the frontend using the API URL' \
+	  '  make status   Show both Cloud Run services' \
+	  '  make logs     Read recent logs from both services' \
+	  '  make destroy  Delete both services (keeps Neon and secrets)'
 
 deps:
 	npm --prefix schema ci
@@ -37,7 +39,7 @@ test:
 	npm --prefix front run typecheck
 
 run-backend:
-	cd app && STATIC_DIR=../front/dist go run ./cmd/server
+	cd app && go run ./cmd/server
 
 run-front:
 	npm --prefix front run dev

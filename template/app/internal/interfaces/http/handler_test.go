@@ -3,18 +3,12 @@ package http
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
 
 func TestHandlerRoutes(t *testing.T) {
-	staticDir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(staticDir, "index.html"), []byte("frontend"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	handler := NewHandler(staticDir)
+	handler := NewHandler()
 
 	tests := []struct {
 		name   string
@@ -23,7 +17,7 @@ func TestHandlerRoutes(t *testing.T) {
 		status int
 		body   string
 	}{
-		{"frontend", http.MethodGet, "/", http.StatusOK, "frontend"},
+		{"root is not an API route", http.MethodGet, "/", http.StatusNotFound, ""},
 		{"health", http.MethodGet, "/healthz", http.StatusOK, `{"ok":true}`},
 		{"health method", http.MethodPost, "/healthz", http.StatusMethodNotAllowed, ""},
 		{"missing API route", http.MethodGet, "/api/missing", http.StatusNotFound, ""},

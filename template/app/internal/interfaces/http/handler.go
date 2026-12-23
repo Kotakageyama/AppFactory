@@ -13,14 +13,6 @@ func (server) Health(_ context.Context, _ generated.HealthRequestObject) (genera
 	return generated.Health200JSONResponse{Ok: true}, nil
 }
 
-func NewHandler(staticDir string) http.Handler {
-	api := generated.Handler(generated.NewStrictHandler(server{}, nil))
-
-	mux := http.NewServeMux()
-	mux.Handle("/healthz", api)
-	mux.Handle("/api/", api)
-	if staticDir != "" {
-		mux.Handle("/", http.FileServer(http.Dir(staticDir)))
-	}
-	return mux
+func NewHandler() http.Handler {
+	return generated.Handler(generated.NewStrictHandler(server{}, nil))
 }
