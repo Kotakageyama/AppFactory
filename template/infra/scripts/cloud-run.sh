@@ -9,7 +9,7 @@ config=$(python3 infra/scripts/config.py config/app.yaml)
 eval "$config"
 command -v gcloud >/dev/null || { echo 'ERROR: gcloud is required.' >&2; exit 2; }
 service_account="$APP_NAME-run@$GCP_PROJECT.iam.gserviceaccount.com"
-secrets="$DATABASE_SECRET=$DATABASE_SECRET:latest"
+secrets="DATABASE_URL=$DATABASE_SECRET:latest"
 for secret in $COMMON_SECRETS; do secrets+=",$secret=$secret:latest"; done
 case "${1:-}" in
   doctor)

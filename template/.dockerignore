@@ -1,0 +1,8 @@
+.git
+**/.env
+**/.env.*
+.factory-state.json*
+.factory.lock
+.neon
+**/node_modules
+front/dist

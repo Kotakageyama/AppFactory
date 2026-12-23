@@ -6,3 +6,4 @@
 .factory.lock
 .neon
 node_modules/
+/front/dist/

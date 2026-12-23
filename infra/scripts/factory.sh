@@ -10,7 +10,7 @@ neon_cli=${NEON:-neon}
 [[ "$project" =~ ^[a-z][a-z0-9-]{4,28}[a-z0-9]$ ]] || fail 'GCP_PROJECT must be your existing GCP project ID.'
 [[ "$region" =~ ^[a-z]+-[a-z]+[0-9]+$ ]] || fail 'Invalid GCP_REGION.'
 [[ "$repository" =~ ^[a-z][a-z0-9_-]{0,62}$ ]] || fail 'Invalid ARTIFACT_REPOSITORY.'
-for tool in gcloud "$neon_cli" git make jq python3 flock; do
+for tool in gcloud "$neon_cli" git make jq python3 flock tar; do
   command -v "$tool" >/dev/null || fail "Missing tool: $tool"
 done
 services=(artifactregistry.googleapis.com secretmanager.googleapis.com run.googleapis.com cloudbuild.googleapis.com iam.googleapis.com)
@@ -81,10 +81,16 @@ else
   parent=$(dirname "$dir"); mkdir -p "$parent"
   staging=$(mktemp -d "$parent/.$app.tmp.XXXXXX")
   trap 'rm -rf -- "$staging"' EXIT
-  cp -R template/. "$staging"
+  tar -C template --exclude=node_modules --exclude=./front/dist --exclude=.env --exclude='.env.*' -cf - . |
+    tar -C "$staging" -xf -
+  cp template/.env.example "$staging/.env.example"
+  mkdir -p "$staging/.agents"
+  cp -R .agents/skills "$staging/.agents/"
   sed -e "s|__APP_NAME__|$app|g" -e "s|__GCP_PROJECT__|$project|g" -e "s|__GCP_REGION__|$region|g" -e "s|__ARTIFACT_REPOSITORY__|$repository|g" -e "s|__DATABASE_SECRET__|$secret|g" "$staging/config/app.yaml.template" > "$staging/config/app.yaml"
   rm -- "$staging/config/app.yaml.template"
-  sed -i -e "s|__APP_NAME__|$app|g" "$staging/README.md"
+  sed -i -e "s|__APP_NAME__|$app|g" "$staging/README.md" "$staging/front/index.html"
+  find "$staging/app" -type f \( -name '*.go' -o -name go.mod \) \
+    -exec sed -i -e "s|app\.local/scaffold|app.local/$app|g" {} +
   python3 "$staging/infra/scripts/config.py" "$staging/config/app.yaml" >/dev/null
   jq -n --arg app "$app" --arg project "$project" --arg region "$region" --arg repository "$repository" --arg org "$neon_org" '{version:1, app:$app, project:$project, region:$region, repository:$repository, org:$org, requested:false, neon_project:"", database_written:false}' > "$staging/.factory-state.json"
   # -T prevents nesting the scaffold if another process creates the destination.

@@ -2,7 +2,23 @@
 
 This repository independently owns the `__APP_NAME__` Cloud Run service. Its operational configuration is in `config/app.yaml`.
 
-## Commands
+## Local development
+
+Install Go 1.26 and Node.js 24.11+ (24.x LTS). From the repository root:
+
+```sh
+make deps
+make run-backend
+```
+
+In another terminal, run `make run-front` and open the URL Vite prints. Vite proxies `/healthz` and `/api/` to Go. To use a different backend port, export the same `PORT` in both terminals. Go also serves the built frontend after `make build`.
+
+- `app/cmd/server` wires the Go server. `app/internal/interfaces/http` implements the generated HTTP contract. Put feature logic in `app/internal/domain` and `app/internal/usecase`, and persistence in `app/internal/infra` when those layers are needed.
+- `front/src/routes` holds pages and `front/src/lib/api` holds the typed API client. Put new feature code in `front/src/features`.
+- `schema/main.tsp` defines the contract. Run `make schema-gen` after editing it and commit the resulting OpenAPI, Go bindings, and TypeScript types together.
+- `make test` runs Go tests and TypeScript type checking. See `.agents/skills/` for implementation conventions.
+
+## Cloud Run commands
 
 ```sh
 make doctor
@@ -12,9 +28,9 @@ make logs
 make destroy
 ```
 
-`make deploy` builds an image in the project and Artifact Registry named in `config/app.yaml`, deploys this service, and injects its database URL plus the configured shared secrets from Secret Manager. Production values are never stored in this repository or `.env` files.
+`make deploy` builds an image in the project and Artifact Registry named in `config/app.yaml`, deploys the Go API and frontend on one origin, and injects `DATABASE_URL` plus the configured shared secrets from Secret Manager. Production values are never stored in this repository or `.env` files.
 
-Operations require Bash 4+, GNU Make, Python 3.9+, and an authenticated `gcloud` CLI. Deployment also requires Git and a commit (or an explicit `IMAGE_TAG`). Builds run in Cloud Build; local Docker is optional. For local development, run `node app/server.js` with Node.js 22.
+Operations require Bash 4+, GNU Make, Python 3.9+, and an authenticated `gcloud` CLI. Deployment also requires Git and a commit (or an explicit `IMAGE_TAG`). Builds run in Cloud Build; local Docker is optional. The initial health check verifies the HTTP process. Apps can use the injected connection when adding a PostgreSQL repository.
 
 ## Configuration
 
